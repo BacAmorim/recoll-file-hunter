@@ -1,0 +1,12 @@
+{
+  "name": "recoll-search",
+  "displayName": "Recoll Search",
+  "description": "Semantic document search over your local Recoll index (~/.recoll) via a zero-dependency local MCP server and /recoll skill.",
+  "version": "1.0.0",
+  "repository": "https://github.com/BacAmorim/recoll-file-hunter",
+  "suggestedPrompts": [
+    "/recoll find my notes and PDFs on a topic",
+    "/recoll search my recent PDFs for a concept or author",
+    "/recoll locate documents mentioning a specific formula or phrase"
+  ]
+}

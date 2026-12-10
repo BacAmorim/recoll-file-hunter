@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=Recoll TUI
+GenericName=Semantic Document Search
+Comment=Offline semantic search over your local Recoll archive with local LLMs
+Exec=__HOME__/.local/bin/recoll-tui
+Icon=__REPO_DIR__/assets/recoll-tui-icon.png
+Terminal=true
+Categories=Utility;
+Keywords=recoll;search;documents;pdf;lyx;llm;tui;
+StartupNotify=true

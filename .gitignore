@@ -1,0 +1,5 @@
+.venv/
+__pycache__/
+*.pyc
+plugin/mcp_config.json
+assets/recoll-tui.desktop

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "recoll-search": {
+      "command": "__PYTHON__",
+      "args": [
+        "__REPO_DIR__/plugin/scripts/recoll_mcp_server.py"
+      ]
+    }
+  }
+}
