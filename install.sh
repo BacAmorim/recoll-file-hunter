@@ -13,6 +13,7 @@ ANTIGRAVITY_PLUGIN_DEST="${HOME}/.gemini/config/plugins/${PLUGIN_NAME}"
 CLAUDE_SKILL_DEST="${HOME}/.claude/skills/recoll"
 CODEX_SKILL_DEST="${HOME}/.agents/skills/recoll"
 OPENCODE_SKILL_DEST="${HOME}/.config/opencode/skills/recoll"
+OPENCODE_CMD_DEST="${HOME}/.config/opencode/commands/recoll.md"
 
 BIN_DIR="${HOME}/.local/bin"
 BIN_DEST="${BIN_DIR}/recoll-tui"
@@ -120,6 +121,10 @@ if [[ "${UNINSTALL}" -eq 1 ]]; then
   remove_symlink_if_ours "${CLAUDE_SKILL_DEST}" "Claude Code skill"
   remove_symlink_if_ours "${CODEX_SKILL_DEST}" "Codex CLI skill"
   remove_symlink_if_ours "${OPENCODE_SKILL_DEST}" "OpenCode skill"
+  if [[ -f "${OPENCODE_CMD_DEST}" ]]; then
+    rm -f "${OPENCODE_CMD_DEST}"
+    echo "  Removed OpenCode command: ${OPENCODE_CMD_DEST}"
+  fi
   if [[ -f "${BIN_DEST}" ]]; then
     rm -f "${BIN_DEST}"
     echo "  Removed launcher: ${BIN_DEST}"
@@ -339,6 +344,17 @@ if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
       opencode)
         echo "Installing for OpenCode..."
         link_dir_safe "${SKILL_SRC}" "${OPENCODE_SKILL_DEST}"
+        mkdir -p "$(dirname "${OPENCODE_CMD_DEST}")"
+        cat > "${OPENCODE_CMD_DEST}" <<'CMDEOF'
+---
+description: Semantic search over your local Recoll document archive
+---
+
+Use the `recoll` skill and the `recoll-search` MCP tools (`recoll_batch_search`, `recoll_excerpt`, `recoll_open`, `recoll_info`) to fulfill this request:
+
+$ARGUMENTS
+CMDEOF
+        echo "  Installed /recoll slash command: ${OPENCODE_CMD_DEST}"
         echo "  Add this MCP entry to ~/.config/opencode/opencode.json under \"mcp\" -> \"servers\":"
         echo "    \"${PLUGIN_NAME}\": {"
         echo "      \"type\": \"local\","
