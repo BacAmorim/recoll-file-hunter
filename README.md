@@ -42,18 +42,6 @@ cd recoll-file-hunter
 
 Useful flags: `./install.sh --no-plugin`, `./install.sh --no-tui`, `./install.sh --no-desktop`, `./install.sh --python /usr/bin/python3`, or `./install.sh --uninstall`.
 
-## Components
-
-- `install.sh` — Linux installer for both the Antigravity plugin and `recoll-tui`.
-- `plugin/plugin.json` — Antigravity plugin manifest (`recoll-search`).
-- `plugin/mcp_config.json.template` — Template used by `install.sh` to generate `plugin/mcp_config.json`.
-- `plugin/scripts/recoll_mcp_server.py` — Pure-stdlib JSON-RPC 2.0 Stdio MCP server exposing `recoll_batch_search`, `recoll_excerpt`, `recoll_open`, and `recoll_info`.
-- `plugin/scripts/recoll_search.py` — Core Recoll query/RRF/LyX-title/excerpt/open engine (also usable directly as a terminal CLI).
-- `plugin/skills/recoll/SKILL.md` — `/recoll` skill instructions (installed globally via `~/.gemini/config/plugins/recoll-search`).
-- `tui/recoll_tui.py` & `tui/llm_client.py` — Offline colored Textual TUI (`recoll-tui`) with embedded mascot art and local Ollama/`llama-server` discovery.
-- `assets/recoll-tui-icon.png`, `assets/recoll-tui-pixel-36x36.png`, `assets/recoll-tui-pixel-18x18.png`, `assets/recoll-tui-logo.jpg`, & `assets/recoll-tui.desktop.template` — Mascot assets and Linux desktop launcher template.
-- `tests/test_recoll_search.py` & `tests/test_tui.py` — Unit and headless integration tests for the search engine, MCP server, and TUI.
-
 ## Using in Antigravity
 
 1. **Run a search** directly in any conversation:
@@ -63,6 +51,25 @@ Useful flags: `./install.sh --no-plugin`, `./install.sh --no-tui`, `./install.sh
 2. **Optional toggling:** Open **Customizations** → **Recoll Search** (`recoll-search`) to disable or re-enable it anytime without restarting.
 
 Because the plugin uses typed MCP tools instead of shell commands, searches run without terminal permission prompts.
+
+## Offline Colored TUI (`recoll-tui`)
+
+Launch the colored interactive Textual TUI (installed at `~/.local/bin/recoll-tui`):
+
+```bash
+recoll-tui
+recoll-tui "your search query"
+recoll-tui --model qwen3.5:9b
+recoll-tui --backend http://localhost:8080/v1
+recoll-tui --languages english,french
+recoll-tui --no-llm
+```
+
+- **Configurable languages:** By default, `recoll-tui` auto-detects `indexstemminglanguages` from `~/.recoll/recoll.conf`. You can override them with `--languages english,spanish` or by setting `"languages": ["english", "spanish"]` in `~/.config/recoll-tui/config.json`. When multiple languages are configured, a checkbox in the header lets you toggle automatic extra-language query expansion on/off.
+- **Local model discovery:** Automatically detects running **Ollama** (`localhost:11434`) and **`llama-server`** (`localhost:8080/v1`) models in the model selector, plus an instant **Recoll-only (No LLM)** mode.
+- **File type controls:** Dedicated **Restrict (only)** (hard filter) and **Prefer (boost)** (soft recall + RRF/rerank boost) rows with `.pdf`, `.lyx`, `.tex` presets plus custom `Other:` extension inputs (e.g. `md, odt, docx`). Strict Restrict semantics warn automatically if a preferred extension is excluded by Restrict.
+- **Desktop launcher & mascot:** Installed at `~/.local/share/applications/recoll-tui.desktop` (generated from `assets/recoll-tui.desktop.template`) with the transparent low-poly African wild dog icon (`assets/recoll-tui-icon.png`), while the TUI header and welcome screen render the crisp pixel-art sprites (`assets/recoll-tui-pixel-18x18.png` and `assets/recoll-tui-pixel-36x36.png`).
+- **Mouse & Keyboard:** Click `Open`, `PDF`, `Folder`, `Copy File`, `Copy Dir`, or `Peek` directly on any card, or use `/` (search), `↑`/`↓` or `j`/`k` (navigate), `o`/`Enter` (open), `p` (companion PDF), `f` (Folder), `c` / `C` (copy file/dir), `e` (peek excerpt), `m` (model), `r` (refresh models), `t` (cycle color theme), `q` (quit).
 
 ## Standalone Terminal Usage
 
@@ -98,24 +105,17 @@ EOF
 /usr/bin/python3 plugin/scripts/recoll_search.py open --path "/path/to/notes.lyx" --folder
 ```
 
-## Offline Colored TUI (`recoll-tui`)
+## Components
 
-Launch the colored interactive Textual TUI (installed at `~/.local/bin/recoll-tui`):
-
-```bash
-recoll-tui
-recoll-tui "your search query"
-recoll-tui --model qwen3.5:9b
-recoll-tui --backend http://localhost:8080/v1
-recoll-tui --languages english,french
-recoll-tui --no-llm
-```
-
-- **Configurable languages:** By default, `recoll-tui` auto-detects `indexstemminglanguages` from `~/.recoll/recoll.conf`. You can override them with `--languages english,spanish` or by setting `"languages": ["english", "spanish"]` in `~/.config/recoll-tui/config.json`. When multiple languages are configured, a checkbox in the header lets you toggle automatic extra-language query expansion on/off.
-- **Local model discovery:** Automatically detects running **Ollama** (`localhost:11434`) and **`llama-server`** (`localhost:8080/v1`) models in the model selector, plus an instant **Recoll-only (No LLM)** mode.
-- **File type controls:** Dedicated **Restrict (only)** (hard filter) and **Prefer (boost)** (soft recall + RRF/rerank boost) rows with `.pdf`, `.lyx`, `.tex` presets plus custom `Other:` extension inputs (e.g. `md, odt, docx`). Strict Restrict semantics warn automatically if a preferred extension is excluded by Restrict.
-- **Desktop launcher & mascot:** Installed at `~/.local/share/applications/recoll-tui.desktop` (generated from `assets/recoll-tui.desktop.template`) with the transparent low-poly African wild dog icon (`assets/recoll-tui-icon.png`), while the TUI header and welcome screen render the crisp pixel-art sprites (`assets/recoll-tui-pixel-18x18.png` and `assets/recoll-tui-pixel-36x36.png`).
-- **Mouse & Keyboard:** Click `Open`, `PDF`, `Folder`, `Copy File`, `Copy Dir`, or `Peek` directly on any card, or use `/` (search), `↑`/`↓` or `j`/`k` (navigate), `o`/`Enter` (open), `p` (companion PDF), `f` (Folder), `c` / `C` (copy file/dir), `e` (peek excerpt), `m` (model), `r` (refresh models), `t` (cycle color theme), `q` (quit).
+- `install.sh` — Linux installer for both the Antigravity plugin and `recoll-tui`.
+- `plugin/plugin.json` — Antigravity plugin manifest (`recoll-search`).
+- `plugin/mcp_config.json.template` — Template used by `install.sh` to generate `plugin/mcp_config.json`.
+- `plugin/scripts/recoll_mcp_server.py` — Pure-stdlib JSON-RPC 2.0 Stdio MCP server exposing `recoll_batch_search`, `recoll_excerpt`, `recoll_open`, and `recoll_info`.
+- `plugin/scripts/recoll_search.py` — Core Recoll query/RRF/LyX-title/excerpt/open engine (also usable directly as a terminal CLI).
+- `plugin/skills/recoll/SKILL.md` — `/recoll` skill instructions (installed globally via `~/.gemini/config/plugins/recoll-search`).
+- `tui/recoll_tui.py` & `tui/llm_client.py` — Offline colored Textual TUI (`recoll-tui`) with embedded mascot art and local Ollama/`llama-server` discovery.
+- `assets/recoll-tui-icon.png`, `assets/recoll-tui-pixel-36x36.png`, `assets/recoll-tui-pixel-18x18.png`, `assets/recoll-tui-logo.jpg`, & `assets/recoll-tui.desktop.template` — Mascot assets and Linux desktop launcher template.
+- `tests/test_recoll_search.py` & `tests/test_tui.py` — Unit and headless integration tests for the search engine, MCP server, and TUI.
 
 ## Running Tests
 
