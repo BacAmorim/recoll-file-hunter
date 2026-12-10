@@ -52,6 +52,31 @@ Useful flags: `./install.sh --no-plugin`, `./install.sh --no-tui`, `./install.sh
 
 Because the plugin uses typed MCP tools instead of shell commands, searches run without terminal permission prompts.
 
+## Using in Other MCP Clients
+
+`plugin/scripts/recoll_mcp_server.py` is a standard, zero-dependency **Stdio JSON-RPC 2.0 MCP server** (supporting protocol versions `2024-11-05`, `2025-03-26`, and `2025-06-18`) and works in any MCP-compatible client (Claude Desktop, Claude Code, Cursor, VS Code, Gemini CLI, Codex CLI, Zed, etc.).
+
+Add it to your client's MCP configuration using a Python 3 interpreter that can `import recoll`:
+
+```json
+{
+  "mcpServers": {
+    "recoll-search": {
+      "command": "/usr/bin/python3",
+      "args": ["/path/to/recoll-file-hunter/plugin/scripts/recoll_mcp_server.py"]
+    }
+  }
+}
+```
+
+For example, in **Claude Code**:
+
+```bash
+claude mcp add recoll-search -- /usr/bin/python3 /path/to/recoll-file-hunter/plugin/scripts/recoll_mcp_server.py
+```
+
+*(Optional)* You can also copy or symlink `plugin/skills/recoll/SKILL.md` into clients that support agent skills (e.g. `~/.claude/skills/recoll/SKILL.md`) for the guided query-expansion and semantic reranking workflow.
+
 ## Offline Colored TUI (`recoll-tui`)
 
 Launch the colored interactive Textual TUI (installed at `~/.local/bin/recoll-tui`):
