@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Installer for Recoll Semantic Search (Antigravity MCP plugin + offline TUI)
+# Installer for Recoll File Hunter (MCP server + agent skills + offline TUI)
 # Currently targets Linux systems with Recoll and python3-recoll installed.
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_NAME="recoll-search"
-PLUGIN_DEST="${HOME}/.gemini/config/plugins/${PLUGIN_NAME}"
+SKILL_SRC="${REPO_DIR}/plugin/skills/recoll"
+MCP_SERVER_SCRIPT="${REPO_DIR}/plugin/scripts/recoll_mcp_server.py"
+
+ANTIGRAVITY_PLUGIN_DEST="${HOME}/.gemini/config/plugins/${PLUGIN_NAME}"
+CLAUDE_SKILL_DEST="${HOME}/.claude/skills/recoll"
+CODEX_SKILL_DEST="${HOME}/.agents/skills/recoll"
+OPENCODE_SKILL_DEST="${HOME}/.config/opencode/skills/recoll"
+
 BIN_DIR="${HOME}/.local/bin"
 BIN_DEST="${BIN_DIR}/recoll-tui"
 DESKTOP_DIR="${HOME}/.local/share/applications"
@@ -16,21 +23,28 @@ INSTALL_PLUGIN=1
 INSTALL_TUI=1
 INSTALL_DESKTOP=1
 UNINSTALL=0
+AUTO_YES=0
 PYTHON_OVERRIDE=""
+HARNESSES_ARG=""
 
 usage() {
   cat <<EOF
 Usage: ./install.sh [OPTIONS]
 
-Install the Recoll MCP Antigravity plugin and/or the offline recoll-tui app on Linux.
+Install the Recoll MCP server, agent skills (Antigravity, Claude Code, Codex CLI,
+OpenCode), and/or the offline recoll-tui app on Linux.
 
 Options:
-  --python PATH   Python 3 executable that can 'import recoll' (default: auto-detect)
-  --no-plugin     Skip installing the Antigravity MCP plugin
-  --no-tui        Skip creating .venv and installing the recoll-tui launcher
-  --no-desktop    Skip installing the Linux .desktop application entry
-  --uninstall     Remove installed symlinks/launchers (leaves ~/.recoll and config intact)
-  -h, --help      Show this help message
+  --python PATH       Python 3 executable that can 'import recoll' (default: auto-detect)
+  --harnesses LIST    Comma-separated harnesses to install for:
+                        antigravity, claude, codex, opencode, all, or none
+                      (default: auto-detect and prompt interactively)
+  -y, --yes           Non-interactive: install for all auto-detected harnesses
+  --no-plugin         Skip installing MCP plugin / agent skills for all harnesses
+  --no-tui            Skip creating .venv and installing the recoll-tui launcher
+  --no-desktop        Skip installing the Linux .desktop application entry
+  --uninstall         Remove installed symlinks/launchers (leaves ~/.recoll and config intact)
+  -h, --help          Show this help message
 EOF
 }
 
@@ -43,6 +57,18 @@ while [[ $# -gt 0 ]]; do
         exit 1
       fi
       shift 2
+      ;;
+    --harnesses)
+      HARNESSES_ARG="${2:-}"
+      if [[ -z "${HARNESSES_ARG}" ]]; then
+        echo "Error: --harnesses requires a comma-separated list (e.g. antigravity,claude)." >&2
+        exit 1
+      fi
+      shift 2
+      ;;
+    -y|--yes)
+      AUTO_YES=1
+      shift
       ;;
     --no-plugin)
       INSTALL_PLUGIN=0
@@ -77,14 +103,23 @@ if [[ "$(uname -s)" != "Linux" ]]; then
   exit 1
 fi
 
-if [[ "${UNINSTALL}" -eq 1 ]]; then
-  echo "Uninstalling Recoll Semantic Search..."
-  if [[ -L "${PLUGIN_DEST}" ]]; then
-    rm -f "${PLUGIN_DEST}"
-    echo "  Removed plugin symlink: ${PLUGIN_DEST}"
-  elif [[ -e "${PLUGIN_DEST}" ]]; then
-    echo "  Skipped ${PLUGIN_DEST} (not a symlink; remove manually if desired)"
+remove_symlink_if_ours() {
+  local target="$1"
+  local label="$2"
+  if [[ -L "${target}" ]]; then
+    rm -f "${target}"
+    echo "  Removed ${label}: ${target}"
+  elif [[ -e "${target}" ]]; then
+    echo "  Skipped ${target} (not a symlink; remove manually if desired)"
   fi
+}
+
+if [[ "${UNINSTALL}" -eq 1 ]]; then
+  echo "Uninstalling Recoll File Hunter..."
+  remove_symlink_if_ours "${ANTIGRAVITY_PLUGIN_DEST}" "Antigravity plugin"
+  remove_symlink_if_ours "${CLAUDE_SKILL_DEST}" "Claude Code skill"
+  remove_symlink_if_ours "${CODEX_SKILL_DEST}" "Codex CLI skill"
+  remove_symlink_if_ours "${OPENCODE_SKILL_DEST}" "OpenCode skill"
   if [[ -f "${BIN_DEST}" ]]; then
     rm -f "${BIN_DEST}"
     echo "  Removed launcher: ${BIN_DEST}"
@@ -141,6 +176,58 @@ with open(out_path, "w", encoding="utf-8") as fh:
 PYEOF
 }
 
+link_dir_safe() {
+  local src="$1"
+  local dest="$2"
+  mkdir -p "$(dirname "${dest}")"
+  if [[ -L "${dest}" || ! -e "${dest}" ]]; then
+    ln -sfn "${src}" "${dest}"
+    echo "  Linked ${dest} -> ${src}"
+  else
+    echo "  Warning: ${dest} exists and is not a symlink; skipping." >&2
+  fi
+}
+
+detect_harnesses() {
+  local found=()
+  if [[ -d "${HOME}/.gemini" ]] || command -v agy >/dev/null 2>&1; then
+    found+=("antigravity")
+  fi
+  if [[ -d "${HOME}/.claude" ]] || command -v claude >/dev/null 2>&1; then
+    found+=("claude")
+  fi
+  if [[ -d "${HOME}/.codex" ]] || command -v codex >/dev/null 2>&1; then
+    found+=("codex")
+  fi
+  if [[ -d "${HOME}/.config/opencode" ]] || command -v opencode >/dev/null 2>&1; then
+    found+=("opencode")
+  fi
+  printf '%s\n' "${found[@]+"${found[@]}"}"
+}
+
+prompt_yn() {
+  local prompt="$1"
+  local default="${2:-y}"
+  local reply=""
+  if [[ "${default}" == "y" ]]; then
+    read -r -p "${prompt} [Y/n] " reply || true
+    [[ -z "${reply}" || "${reply}" =~ ^[Yy]$ ]]
+  else
+    read -r -p "${prompt} [y/N] " reply || true
+    [[ "${reply}" =~ ^[Yy]$ ]]
+  fi
+}
+
+harness_label() {
+  case "$1" in
+    antigravity) echo "Antigravity (full plugin: MCP server + /recoll skill)" ;;
+    claude)      echo "Claude Code (/recoll skill + MCP registration)" ;;
+    codex)       echo "Codex CLI (/recoll skill + MCP registration)" ;;
+    opencode)    echo "OpenCode (/recoll skill + MCP config snippet)" ;;
+    *)           echo "$1" ;;
+  esac
+}
+
 if ! RECOLL_PYTHON="$(find_recoll_python)"; then
   cat >&2 <<EOF
 Error: Could not find a Python 3 interpreter that can 'import recoll'.
@@ -157,19 +244,111 @@ fi
 
 echo "Using Recoll Python: ${RECOLL_PYTHON}"
 
+SELECTED_HARNESSES=()
+INSTALLED_HARNESSES=()
+
 if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
-  echo "Installing Antigravity plugin (${PLUGIN_NAME})..."
-  render_template \
-    "${REPO_DIR}/plugin/mcp_config.json.template" \
-    "${REPO_DIR}/plugin/mcp_config.json" \
-    "${RECOLL_PYTHON}"
-  mkdir -p "$(dirname "${PLUGIN_DEST}")"
-  if [[ -L "${PLUGIN_DEST}" || ! -e "${PLUGIN_DEST}" ]]; then
-    ln -sfn "${REPO_DIR}/plugin" "${PLUGIN_DEST}"
-    echo "  Linked ${PLUGIN_DEST} -> ${REPO_DIR}/plugin"
+  if [[ -n "${HARNESSES_ARG}" ]]; then
+    if [[ "${HARNESSES_ARG}" == "none" ]]; then
+      SELECTED_HARNESSES=()
+    elif [[ "${HARNESSES_ARG}" == "all" ]]; then
+      SELECTED_HARNESSES=("antigravity" "claude" "codex" "opencode")
+    else
+      IFS=',' read -r -a raw_list <<< "${HARNESSES_ARG}"
+      for item in "${raw_list[@]}"; do
+        clean="$(echo "${item}" | tr '[:upper:]' '[:lower:]' | xargs)"
+        case "${clean}" in
+          antigravity|claude|codex|opencode)
+            SELECTED_HARNESSES+=("${clean}")
+            ;;
+          "")
+            ;;
+          *)
+            echo "Error: Unknown harness '${clean}'. Valid values: antigravity, claude, codex, opencode, all, none." >&2
+            exit 1
+            ;;
+        esac
+      done
+    fi
   else
-    echo "  Warning: ${PLUGIN_DEST} exists and is not a symlink; skipping link." >&2
+    mapfile -t DETECTED_HARNESSES < <(detect_harnesses)
+    if [[ "${#DETECTED_HARNESSES[@]}" -eq 0 ]]; then
+      echo "No supported LLM harnesses detected (checked: Antigravity, Claude Code, Codex CLI, OpenCode)."
+      echo "  Tip: pass --harnesses antigravity,claude,codex,opencode to install explicitly."
+    elif [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]]; then
+      echo "Auto-detected harnesses: ${DETECTED_HARNESSES[*]}"
+      SELECTED_HARNESSES=("${DETECTED_HARNESSES[@]}")
+    else
+      echo ""
+      echo "Detected LLM harnesses:"
+      for h in "${DETECTED_HARNESSES[@]}"; do
+        if prompt_yn "  Install for $(harness_label "${h}")?" "y"; then
+          SELECTED_HARNESSES+=("${h}")
+        fi
+      done
+    fi
   fi
+
+  for h in "${SELECTED_HARNESSES[@]+"${SELECTED_HARNESSES[@]}"}"; do
+    case "${h}" in
+      antigravity)
+        echo "Installing for Antigravity..."
+        render_template \
+          "${REPO_DIR}/plugin/mcp_config.json.template" \
+          "${REPO_DIR}/plugin/mcp_config.json" \
+          "${RECOLL_PYTHON}"
+        link_dir_safe "${REPO_DIR}/plugin" "${ANTIGRAVITY_PLUGIN_DEST}"
+        INSTALLED_HARNESSES+=("antigravity")
+        ;;
+      claude)
+        echo "Installing for Claude Code..."
+        link_dir_safe "${SKILL_SRC}" "${CLAUDE_SKILL_DEST}"
+        if command -v claude >/dev/null 2>&1; then
+          if [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]] || prompt_yn "  Register recoll-search MCP server via 'claude mcp add --scope user'?" "y"; then
+            if claude mcp add --scope user "${PLUGIN_NAME}" -- "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}"; then
+              echo "  Registered MCP server in Claude Code (user scope)."
+            else
+              echo "  Note: 'claude mcp add' failed (it may already be registered)."
+            fi
+          fi
+        else
+          echo "  Note: 'claude' CLI not in PATH. To register the MCP server, run:"
+          echo "    claude mcp add --scope user ${PLUGIN_NAME} -- ${RECOLL_PYTHON} ${MCP_SERVER_SCRIPT}"
+        fi
+        INSTALLED_HARNESSES+=("claude")
+        ;;
+      codex)
+        echo "Installing for Codex CLI..."
+        link_dir_safe "${SKILL_SRC}" "${CODEX_SKILL_DEST}"
+        if command -v codex >/dev/null 2>&1; then
+          if [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]] || prompt_yn "  Register recoll-search MCP server via 'codex mcp add'?" "y"; then
+            if codex mcp add "${PLUGIN_NAME}" -- "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}"; then
+              echo "  Registered MCP server in Codex CLI."
+            else
+              echo "  Note: 'codex mcp add' failed (it may already be registered)."
+            fi
+          fi
+        else
+          echo "  Note: 'codex' CLI not in PATH. Add this to ~/.codex/config.toml:"
+          echo "    [mcp_servers.${PLUGIN_NAME}]"
+          echo "    command = \"${RECOLL_PYTHON}\""
+          echo "    args = [\"${MCP_SERVER_SCRIPT}\"]"
+        fi
+        INSTALLED_HARNESSES+=("codex")
+        ;;
+      opencode)
+        echo "Installing for OpenCode..."
+        link_dir_safe "${SKILL_SRC}" "${OPENCODE_SKILL_DEST}"
+        echo "  Add this MCP entry to ~/.config/opencode/opencode.json under \"mcp\" -> \"servers\":"
+        echo "    \"${PLUGIN_NAME}\": {"
+        echo "      \"type\": \"local\","
+        echo "      \"command\": [\"${RECOLL_PYTHON}\", \"${MCP_SERVER_SCRIPT}\"],"
+        echo "      \"enabled\": true"
+        echo "    }"
+        INSTALLED_HARNESSES+=("opencode")
+        ;;
+    esac
+  done
 fi
 
 if [[ "${INSTALL_TUI}" -eq 1 ]]; then
@@ -223,9 +402,9 @@ fi
 
 echo ""
 echo "Installation complete!"
-if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
-  echo "  - Antigravity plugin: open Antigravity and use /recoll (or toggle in Customizations -> Recoll Search)"
+if [[ "${#INSTALLED_HARNESSES[@]}" -gt 0 ]]; then
+  echo "  - Installed harnesses: ${INSTALLED_HARNESSES[*]}"
 fi
 if [[ "${INSTALL_TUI}" -eq 1 ]]; then
-  echo "  - Offline TUI:        run 'recoll-tui'"
+  echo "  - Offline TUI:         run 'recoll-tui'"
 fi

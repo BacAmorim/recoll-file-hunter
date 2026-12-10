@@ -36,11 +36,18 @@ cd recoll-file-hunter
 
 `install.sh` automatically:
 1. Detects a Python 3 interpreter that can `import recoll`.
-2. Generates `plugin/mcp_config.json` and links `plugin/` to `~/.gemini/config/plugins/recoll-search`.
+2. Detects installed LLM harnesses (**Antigravity**, **Claude Code**, **Codex CLI**, **OpenCode**) and prompts to install the `/recoll` skill (and MCP config/registration) for each:
+   - **Antigravity:** generates `plugin/mcp_config.json` and links `plugin/` to `~/.gemini/config/plugins/recoll-search`.
+   - **Claude Code:** links the skill to `~/.claude/skills/recoll` and optionally runs `claude mcp add --scope user`.
+   - **Codex CLI:** links the skill to `~/.agents/skills/recoll` and optionally runs `codex mcp add`.
+   - **OpenCode:** links the skill to `~/.config/opencode/skills/recoll` and prints the `opencode.json` MCP snippet.
 3. Creates `.venv` (with `--system-site-packages`) and installs `textual` and `Pillow`.
 4. Installs the `~/.local/bin/recoll-tui` launcher and `~/.local/share/applications/recoll-tui.desktop` entry.
 
-Useful flags: `./install.sh --no-plugin`, `./install.sh --no-tui`, `./install.sh --no-desktop`, `./install.sh --python /usr/bin/python3`, or `./install.sh --uninstall`.
+Useful flags:
+- `--harnesses antigravity,claude,codex,opencode` (or `all` / `none`) to choose harnesses non-interactively
+- `-y` / `--yes` to accept all auto-detected harnesses without prompting
+- `--no-plugin`, `--no-tui`, `--no-desktop`, `--python /usr/bin/python3`, or `--uninstall`
 
 ## Using in Antigravity
 

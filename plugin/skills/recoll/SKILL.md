@@ -14,9 +14,9 @@ Perform conceptual, multi-language document retrieval over the user's local
 Recoll index and return a **semantically reranked list of matching files** with
 full copyable paths and clear explanations of *why* each document matches.
 
-**Always use this plugin's MCP tools** (`recoll_batch_search`, `recoll_excerpt`,
-`recoll_open`, `recoll_info`) rather than running shell commands via
-`run_command` — MCP calls avoid terminal permission prompts and run in-process.
+**Always use the `recoll-search` MCP tools** (`recoll_batch_search`, `recoll_excerpt`,
+`recoll_open`, `recoll_info`) rather than running shell commands — MCP calls
+avoid terminal permission prompts and run in-process.
 
 ---
 
@@ -178,11 +178,10 @@ and `"filters"`:
 
 ## Opening Files or Folders Natively
 
-Antigravity opens clicked `file://` links inside its own sidebar. Whenever the
-user asks to open a search result in its **native application** or **native file
-manager** (e.g. *"open #1"*, *"open #1 pdf"*, *"open #1 folder"*, *"show #2 in
-folder"*), call `recoll_open` directly in 1 call without re-running Recoll
-search:
+Whenever the user asks to open a search result in its **native application** or
+**native file manager** (e.g. *"open #1"*, *"open #1 pdf"*, *"open #1 folder"*,
+*"show #2 in folder"*), call `recoll_open` directly in 1 call without re-running
+Recoll search:
 
 - Native app: `recoll_open(path="/abs/path/to/file.lyx")`
 - Companion PDF: `recoll_open(path="/abs/path/to/file.lyx", pdf=true)`
