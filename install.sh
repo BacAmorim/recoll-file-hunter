@@ -362,19 +362,30 @@ if [[ "${INSTALL_TUI}" -eq 1 ]]; then
 
   if "${VENV_DIR}/bin/python" -c "import textual, PIL" >/dev/null 2>&1; then
     echo "  TUI Python dependencies (textual, Pillow) already available."
-  elif [[ -x "${VENV_DIR}/bin/pip" ]]; then
-    "${VENV_DIR}/bin/pip" install -r "${REPO_DIR}/requirements.txt"
-  elif command -v uv >/dev/null 2>&1; then
-    uv pip install --python "${VENV_DIR}/bin/python" -r "${REPO_DIR}/requirements.txt"
-  elif "${RECOLL_PYTHON}" -m pip --version >/dev/null 2>&1; then
-    "${RECOLL_PYTHON}" -m pip install --target "$("${VENV_DIR}/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" -r "${REPO_DIR}/requirements.txt"
   else
-    cat >&2 <<EOF
-Error: .venv was created without pip and 'uv' was not found.
-Install python3-venv / python3-pip (or uv) and re-run ./install.sh, or install
-textual and Pillow into ${VENV_DIR} manually.
+    # If .venv was previously created without pip (e.g. before python3.X-venv was installed),
+    # try bootstrapping pip now before falling back to uv / system pip.
+    if [[ ! -x "${VENV_DIR}/bin/pip" ]]; then
+      "${VENV_DIR}/bin/python" -m ensurepip --upgrade >/dev/null 2>&1 || true
+    fi
+
+    if [[ -x "${VENV_DIR}/bin/pip" ]]; then
+      "${VENV_DIR}/bin/pip" install -r "${REPO_DIR}/requirements.txt"
+    elif command -v uv >/dev/null 2>&1; then
+      uv pip install --python "${VENV_DIR}/bin/python" -r "${REPO_DIR}/requirements.txt"
+    elif "${RECOLL_PYTHON}" -m pip --version >/dev/null 2>&1; then
+      "${RECOLL_PYTHON}" -m pip install --target "$("${VENV_DIR}/bin/python" -c 'import sysconfig; print(sysconfig.get_path("purelib"))')" -r "${REPO_DIR}/requirements.txt"
+    else
+      PY_VER="$("${RECOLL_PYTHON}" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
+      rm -rf "${VENV_DIR}"
+      cat >&2 <<EOF
+Error: Could not bootstrap pip inside .venv and 'uv' was not found.
+On Debian/Ubuntu, install:
+  sudo apt install python${PY_VER}-venv
+(or install 'uv'), then re-run ./install.sh.
 EOF
-    exit 1
+      exit 1
+    fi
   fi
 
   mkdir -p "${BIN_DIR}"
