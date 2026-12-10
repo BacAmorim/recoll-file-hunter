@@ -15,6 +15,7 @@ CODEX_SKILL_DEST="${HOME}/.agents/skills/recoll"
 OPENCODE_SKILL_DEST="${HOME}/.config/opencode/skills/recoll"
 OPENCODE_CMD_DEST="${HOME}/.config/opencode/commands/recoll.md"
 OPENCODE_CONFIG_DEST="${HOME}/.config/opencode/opencode.json"
+OPENCODE_MCP_NAME="recoll_search"
 
 BIN_DIR="${HOME}/.local/bin"
 BIN_DEST="${BIN_DIR}/recoll-tui"
@@ -127,18 +128,19 @@ if [[ "${UNINSTALL}" -eq 1 ]]; then
     echo "  Removed OpenCode command: ${OPENCODE_CMD_DEST}"
   fi
   if [[ -f "${OPENCODE_CONFIG_DEST}" ]] && command -v python3 >/dev/null 2>&1; then
-    python3 - "${OPENCODE_CONFIG_DEST}" "${PLUGIN_NAME}" <<'PYEOF' || true
+    python3 - "${OPENCODE_CONFIG_DEST}" "${OPENCODE_MCP_NAME}" "${PLUGIN_NAME}" <<'PYEOF' || true
 import json, sys
-cfg_path, name = sys.argv[1], sys.argv[2]
+cfg_path, names = sys.argv[1], sys.argv[2:]
 try:
     with open(cfg_path, "r", encoding="utf-8") as fh:
         data = json.load(fh)
-    if isinstance(data, dict) and isinstance(data.get("mcp"), dict) and name in data["mcp"]:
-        del data["mcp"][name]
-        with open(cfg_path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
-            fh.write("\n")
-        print(f"  Removed '{name}' MCP entry from {cfg_path}")
+    if isinstance(data, dict) and isinstance(data.get("mcp"), dict):
+        removed = [n for n in names if data["mcp"].pop(n, None) is not None]
+        if removed:
+            with open(cfg_path, "w", encoding="utf-8") as fh:
+                json.dump(data, fh, indent=2)
+                fh.write("\n")
+            print(f"  Removed {', '.join(removed)} MCP entry from {cfg_path}")
 except Exception:
     pass
 PYEOF
@@ -368,7 +370,7 @@ if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
 description: Semantic search over your local Recoll document archive
 ---
 
-Use the `recoll` skill and the `recoll-search` MCP tools (`recoll_batch_search`, `recoll_excerpt`, `recoll_open`, `recoll_info`) to fulfill this request:
+Use the `recoll` skill and the `recoll_search` MCP tools (`recoll_batch_search`, `recoll_excerpt`, `recoll_open`, `recoll_info`) to fulfill this request:
 
 $ARGUMENTS
 CMDEOF
@@ -376,14 +378,14 @@ CMDEOF
 
         if [[ -f "${HOME}/.config/opencode/opencode.jsonc" && ! -f "${OPENCODE_CONFIG_DEST}" ]]; then
           echo "  Detected ~/.config/opencode/opencode.jsonc (with comments); add this under \"mcp\":"
-          echo "    \"${PLUGIN_NAME}\": {"
+          echo "    \"${OPENCODE_MCP_NAME}\": {"
           echo "      \"type\": \"local\","
           echo "      \"command\": [\"${RECOLL_PYTHON}\", \"${MCP_SERVER_SCRIPT}\"],"
           echo "      \"enabled\": true"
           echo "    }"
-        elif "${RECOLL_PYTHON}" - "${OPENCODE_CONFIG_DEST}" "${PLUGIN_NAME}" "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}" <<'PYEOF'
+        elif "${RECOLL_PYTHON}" - "${OPENCODE_CONFIG_DEST}" "${OPENCODE_MCP_NAME}" "${PLUGIN_NAME}" "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}" <<'PYEOF'
 import json, os, sys
-cfg_path, name, py_exec, server_script = sys.argv[1:5]
+cfg_path, name, legacy_name, py_exec, server_script = sys.argv[1:6]
 if os.path.isfile(cfg_path):
     with open(cfg_path, "r", encoding="utf-8") as fh:
         data = json.load(fh)
@@ -399,6 +401,9 @@ if mcp is None:
 elif not isinstance(mcp, dict):
     raise ValueError("'mcp' in opencode.json must be a JSON object")
 
+if legacy_name != name:
+    mcp.pop(legacy_name, None)
+
 mcp[name] = {
     "type": "local",
     "command": [py_exec, server_script],
@@ -410,10 +415,10 @@ with open(cfg_path, "w", encoding="utf-8") as fh:
     fh.write("\n")
 PYEOF
         then
-          echo "  Configured '${PLUGIN_NAME}' MCP server in ${OPENCODE_CONFIG_DEST}"
+          echo "  Configured '${OPENCODE_MCP_NAME}' MCP server in ${OPENCODE_CONFIG_DEST}"
         else
           echo "  Could not auto-update ${OPENCODE_CONFIG_DEST} (it may contain JSONC comments). Add under \"mcp\":" >&2
-          echo "    \"${PLUGIN_NAME}\": {" >&2
+          echo "    \"${OPENCODE_MCP_NAME}\": {" >&2
           echo "      \"type\": \"local\"," >&2
           echo "      \"command\": [\"${RECOLL_PYTHON}\", \"${MCP_SERVER_SCRIPT}\"]," >&2
           echo "      \"enabled\": true" >&2
