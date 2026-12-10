@@ -365,12 +365,12 @@ if [[ "${INSTALL_TUI}" -eq 1 ]]; then
   else
     # If .venv was previously created without pip (e.g. before python3.X-venv was installed),
     # try bootstrapping pip now before falling back to uv / system pip.
-    if [[ ! -x "${VENV_DIR}/bin/pip" ]]; then
+    if ! "${VENV_DIR}/bin/python" -m pip --version >/dev/null 2>&1; then
       "${VENV_DIR}/bin/python" -m ensurepip --upgrade >/dev/null 2>&1 || true
     fi
 
-    if [[ -x "${VENV_DIR}/bin/pip" ]]; then
-      "${VENV_DIR}/bin/pip" install -r "${REPO_DIR}/requirements.txt"
+    if "${VENV_DIR}/bin/python" -m pip --version >/dev/null 2>&1; then
+      "${VENV_DIR}/bin/python" -m pip install -r "${REPO_DIR}/requirements.txt"
     elif command -v uv >/dev/null 2>&1; then
       uv pip install --python "${VENV_DIR}/bin/python" -r "${REPO_DIR}/requirements.txt"
     elif "${RECOLL_PYTHON}" -m pip --version >/dev/null 2>&1; then
