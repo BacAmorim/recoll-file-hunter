@@ -5,7 +5,7 @@
 # Recoll File Hunter (MCP Plugin + Offline TUI)
 
 A local semantic document search toolkit for **Linux** combining:
-- A zero-dependency global Antigravity plugin (`recoll-search`) with a pure-stdlib Stdio MCP server (`recoll_mcp_server.py`) and `/recoll` skill.
+- A zero-dependency global Antigravity plugin (`recoll_search`) with a pure-stdlib Stdio MCP server (`recoll_mcp_server.py`) and `/recoll` skill.
 - An offline colored Textual TUI (`recoll-tui`) with automatic local Ollama / `llama-server` discovery and a Recoll-only fallback mode.
 
 Languages are **auto-detected** from your `~/.recoll/recoll.conf` (`indexstemminglanguages`) and can be customized via `--languages` or `~/.config/recoll-tui/config.json`.
@@ -37,7 +37,7 @@ cd recoll-file-hunter
 `install.sh` automatically:
 1. Detects a Python 3 interpreter that can `import recoll`.
 2. Detects installed LLM harnesses (**Antigravity**, **Claude Code**, **Codex CLI**, **OpenCode**) and prompts to install the `/recoll` skill (and MCP config/registration) for each:
-   - **Antigravity:** generates `plugin/mcp_config.json` and links `plugin/` to `~/.gemini/config/plugins/recoll-search`.
+   - **Antigravity:** generates `plugin/mcp_config.json` and links `plugin/` to `~/.gemini/config/plugins/recoll_search`.
    - **Claude Code:** links the skill to `~/.claude/skills/recoll` and optionally runs `claude mcp add --scope user`.
    - **Codex CLI:** links the skill to `~/.agents/skills/recoll` and optionally runs `codex mcp add`.
    - **OpenCode:** links the skill to `~/.config/opencode/skills/recoll`, installs `/recoll` to `~/.config/opencode/commands/recoll.md`, and registers the MCP server in `~/.config/opencode/opencode.json`.
@@ -55,7 +55,7 @@ Useful flags:
    - **Explicit slash command:** `/recoll find my notes and PDFs on a topic`
    - **Natural language:** *"Search my local books and papers for ..."*
    - **Native opening follow-ups:** *"open #1"*, *"open #1 pdf"*, or *"open #1 folder"* launches your default native app (`xdg-open`) or reveals the file in your file manager (`dolphin`, `nautilus`, or `xdg-open`).
-2. **Optional toggling:** Open **Customizations** → **Recoll Search** (`recoll-search`) to disable or re-enable it anytime without restarting.
+2. **Optional toggling:** Open **Customizations** → **Recoll Search** (`recoll_search`) to disable or re-enable it anytime without restarting.
 
 Because the plugin uses typed MCP tools instead of shell commands, searches run without terminal permission prompts.
 
@@ -68,7 +68,7 @@ Add it to your client's MCP configuration using a Python 3 interpreter that can 
 ```json
 {
   "mcpServers": {
-    "recoll-search": {
+    "recoll_search": {
       "command": "/usr/bin/python3",
       "args": ["/path/to/recoll-file-hunter/plugin/scripts/recoll_mcp_server.py"]
     }
@@ -79,7 +79,7 @@ Add it to your client's MCP configuration using a Python 3 interpreter that can 
 For example, in **Claude Code**:
 
 ```bash
-claude mcp add recoll-search -- /usr/bin/python3 /path/to/recoll-file-hunter/plugin/scripts/recoll_mcp_server.py
+claude mcp add recoll_search -- /usr/bin/python3 /path/to/recoll-file-hunter/plugin/scripts/recoll_mcp_server.py
 ```
 
 *(Optional)* You can also copy or symlink `plugin/skills/recoll/SKILL.md` into clients that support agent skills (e.g. `~/.claude/skills/recoll/SKILL.md`) for the guided query-expansion and semantic reranking workflow.
@@ -140,11 +140,11 @@ EOF
 ## Components
 
 - `install.sh` — Linux installer for both the Antigravity plugin and `recoll-tui`.
-- `plugin/plugin.json` — Antigravity plugin manifest (`recoll-search`).
+- `plugin/plugin.json` — Antigravity plugin manifest (`recoll_search`).
 - `plugin/mcp_config.json.template` — Template used by `install.sh` to generate `plugin/mcp_config.json`.
 - `plugin/scripts/recoll_mcp_server.py` — Pure-stdlib JSON-RPC 2.0 Stdio MCP server exposing `recoll_batch_search`, `recoll_excerpt`, `recoll_open`, and `recoll_info`.
 - `plugin/scripts/recoll_search.py` — Core Recoll query/RRF/LyX-title/excerpt/open engine (also usable directly as a terminal CLI).
-- `plugin/skills/recoll/SKILL.md` — `/recoll` skill instructions (installed globally via `~/.gemini/config/plugins/recoll-search`).
+- `plugin/skills/recoll/SKILL.md` — `/recoll` skill instructions (installed globally via `~/.gemini/config/plugins/recoll_search`).
 - `tui/recoll_tui.py` & `tui/llm_client.py` — Offline colored Textual TUI (`recoll-tui`) with embedded mascot art and local Ollama/`llama-server` discovery.
 - `assets/recoll-tui-icon.png`, `assets/recoll-tui-pixel-36x36.png`, `assets/recoll-tui-pixel-18x18.png`, `assets/recoll-tui-logo.jpg`, & `assets/recoll-tui.desktop.template` — Mascot assets and Linux desktop launcher template.
 - `tests/test_recoll_search.py` & `tests/test_tui.py` — Unit and headless integration tests for the search engine, MCP server, and TUI.

@@ -270,7 +270,7 @@ def handle_jsonrpc_message(msg: Any) -> dict[str, Any] | None:
             {
                 "protocolVersion": ver,
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "recoll-search", "version": "1.0.0"},
+                "serverInfo": {"name": "recoll_search", "version": "1.0.0"},
             },
         )
 

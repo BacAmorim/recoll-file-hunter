@@ -14,7 +14,7 @@ Perform conceptual, multi-language document retrieval over the user's local
 Recoll index and return a **semantically reranked list of matching files** with
 full copyable paths and clear explanations of *why* each document matches.
 
-**Always use the `recoll-search` MCP tools** (`recoll_batch_search`, `recoll_excerpt`,
+**Always use the `recoll_search` MCP tools** (`recoll_batch_search`, `recoll_excerpt`,
 `recoll_open`, `recoll_info`) rather than running shell commands — MCP calls
 avoid terminal permission prompts and run in-process.
 

@@ -406,7 +406,7 @@ class TestMcpServer(unittest.TestCase):
         )
         self.assertEqual(init_resp["id"], 1)
         self.assertEqual(init_resp["result"]["protocolVersion"], "2025-03-26")
-        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "recoll-search")
+        self.assertEqual(init_resp["result"]["serverInfo"]["name"], "recoll_search")
 
         self.assertIsNone(
             mcp.handle_jsonrpc_message(

@@ -5,17 +5,18 @@ set -euo pipefail
 # Currently targets Linux systems with Recoll and python3-recoll installed.
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_NAME="recoll-search"
+PLUGIN_NAME="recoll_search"
+LEGACY_PLUGIN_NAME="recoll-search"
 SKILL_SRC="${REPO_DIR}/plugin/skills/recoll"
 MCP_SERVER_SCRIPT="${REPO_DIR}/plugin/scripts/recoll_mcp_server.py"
 
 ANTIGRAVITY_PLUGIN_DEST="${HOME}/.gemini/config/plugins/${PLUGIN_NAME}"
+ANTIGRAVITY_LEGACY_DEST="${HOME}/.gemini/config/plugins/${LEGACY_PLUGIN_NAME}"
 CLAUDE_SKILL_DEST="${HOME}/.claude/skills/recoll"
 CODEX_SKILL_DEST="${HOME}/.agents/skills/recoll"
 OPENCODE_SKILL_DEST="${HOME}/.config/opencode/skills/recoll"
 OPENCODE_CMD_DEST="${HOME}/.config/opencode/commands/recoll.md"
 OPENCODE_CONFIG_DEST="${HOME}/.config/opencode/opencode.json"
-OPENCODE_MCP_NAME="recoll_search"
 
 BIN_DIR="${HOME}/.local/bin"
 BIN_DEST="${BIN_DIR}/recoll-tui"
@@ -120,6 +121,7 @@ remove_symlink_if_ours() {
 if [[ "${UNINSTALL}" -eq 1 ]]; then
   echo "Uninstalling Recoll File Hunter..."
   remove_symlink_if_ours "${ANTIGRAVITY_PLUGIN_DEST}" "Antigravity plugin"
+  remove_symlink_if_ours "${ANTIGRAVITY_LEGACY_DEST}" "legacy Antigravity plugin"
   remove_symlink_if_ours "${CLAUDE_SKILL_DEST}" "Claude Code skill"
   remove_symlink_if_ours "${CODEX_SKILL_DEST}" "Codex CLI skill"
   remove_symlink_if_ours "${OPENCODE_SKILL_DEST}" "OpenCode skill"
@@ -128,7 +130,7 @@ if [[ "${UNINSTALL}" -eq 1 ]]; then
     echo "  Removed OpenCode command: ${OPENCODE_CMD_DEST}"
   fi
   if [[ -f "${OPENCODE_CONFIG_DEST}" ]] && command -v python3 >/dev/null 2>&1; then
-    python3 - "${OPENCODE_CONFIG_DEST}" "${OPENCODE_MCP_NAME}" "${PLUGIN_NAME}" <<'PYEOF' || true
+    python3 - "${OPENCODE_CONFIG_DEST}" "${PLUGIN_NAME}" "${LEGACY_PLUGIN_NAME}" <<'PYEOF' || true
 import json, sys
 cfg_path, names = sys.argv[1], sys.argv[2:]
 try:
@@ -322,6 +324,10 @@ if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
           "${REPO_DIR}/plugin/mcp_config.json.template" \
           "${REPO_DIR}/plugin/mcp_config.json" \
           "${RECOLL_PYTHON}"
+        if [[ -L "${ANTIGRAVITY_LEGACY_DEST}" ]]; then
+          rm -f "${ANTIGRAVITY_LEGACY_DEST}"
+          echo "  Migrated legacy symlink: removed ${ANTIGRAVITY_LEGACY_DEST}"
+        fi
         link_dir_safe "${REPO_DIR}/plugin" "${ANTIGRAVITY_PLUGIN_DEST}"
         INSTALLED_HARNESSES+=("antigravity")
         ;;
@@ -329,7 +335,7 @@ if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
         echo "Installing for Claude Code..."
         link_dir_safe "${SKILL_SRC}" "${CLAUDE_SKILL_DEST}"
         if command -v claude >/dev/null 2>&1; then
-          if [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]] || prompt_yn "  Register recoll-search MCP server via 'claude mcp add --scope user'?" "y"; then
+          if [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]] || prompt_yn "  Register ${PLUGIN_NAME} MCP server via 'claude mcp add --scope user'?" "y"; then
             if claude mcp add --scope user "${PLUGIN_NAME}" -- "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}"; then
               echo "  Registered MCP server in Claude Code (user scope)."
             else
@@ -346,7 +352,7 @@ if [[ "${INSTALL_PLUGIN}" -eq 1 ]]; then
         echo "Installing for Codex CLI..."
         link_dir_safe "${SKILL_SRC}" "${CODEX_SKILL_DEST}"
         if command -v codex >/dev/null 2>&1; then
-          if [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]] || prompt_yn "  Register recoll-search MCP server via 'codex mcp add'?" "y"; then
+          if [[ "${AUTO_YES}" -eq 1 || ! -t 0 ]] || prompt_yn "  Register ${PLUGIN_NAME} MCP server via 'codex mcp add'?" "y"; then
             if codex mcp add "${PLUGIN_NAME}" -- "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}"; then
               echo "  Registered MCP server in Codex CLI."
             else
@@ -378,12 +384,12 @@ CMDEOF
 
         if [[ -f "${HOME}/.config/opencode/opencode.jsonc" && ! -f "${OPENCODE_CONFIG_DEST}" ]]; then
           echo "  Detected ~/.config/opencode/opencode.jsonc (with comments); add this under \"mcp\":"
-          echo "    \"${OPENCODE_MCP_NAME}\": {"
+          echo "    \"${PLUGIN_NAME}\": {"
           echo "      \"type\": \"local\","
           echo "      \"command\": [\"${RECOLL_PYTHON}\", \"${MCP_SERVER_SCRIPT}\"],"
           echo "      \"enabled\": true"
           echo "    }"
-        elif "${RECOLL_PYTHON}" - "${OPENCODE_CONFIG_DEST}" "${OPENCODE_MCP_NAME}" "${PLUGIN_NAME}" "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}" <<'PYEOF'
+        elif "${RECOLL_PYTHON}" - "${OPENCODE_CONFIG_DEST}" "${PLUGIN_NAME}" "${LEGACY_PLUGIN_NAME}" "${RECOLL_PYTHON}" "${MCP_SERVER_SCRIPT}" <<'PYEOF'
 import json, os, sys
 cfg_path, name, legacy_name, py_exec, server_script = sys.argv[1:6]
 if os.path.isfile(cfg_path):
@@ -415,10 +421,10 @@ with open(cfg_path, "w", encoding="utf-8") as fh:
     fh.write("\n")
 PYEOF
         then
-          echo "  Configured '${OPENCODE_MCP_NAME}' MCP server in ${OPENCODE_CONFIG_DEST}"
+          echo "  Configured '${PLUGIN_NAME}' MCP server in ${OPENCODE_CONFIG_DEST}"
         else
           echo "  Could not auto-update ${OPENCODE_CONFIG_DEST} (it may contain JSONC comments). Add under \"mcp\":" >&2
-          echo "    \"${OPENCODE_MCP_NAME}\": {" >&2
+          echo "    \"${PLUGIN_NAME}\": {" >&2
           echo "      \"type\": \"local\"," >&2
           echo "      \"command\": [\"${RECOLL_PYTHON}\", \"${MCP_SERVER_SCRIPT}\"]," >&2
           echo "      \"enabled\": true" >&2

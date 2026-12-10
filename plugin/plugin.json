@@ -1,5 +1,5 @@
 {
-  "name": "recoll-search",
+  "name": "recoll_search",
   "displayName": "Recoll Search",
   "description": "Semantic document search over your local Recoll index (~/.recoll) via a zero-dependency local MCP server and /recoll skill.",
   "version": "1.0.0",
