@@ -40,7 +40,7 @@ cd recoll-file-hunter
    - **Antigravity:** generates `plugin/mcp_config.json` and links `plugin/` to `~/.gemini/config/plugins/recoll-search`.
    - **Claude Code:** links the skill to `~/.claude/skills/recoll` and optionally runs `claude mcp add --scope user`.
    - **Codex CLI:** links the skill to `~/.agents/skills/recoll` and optionally runs `codex mcp add`.
-   - **OpenCode:** links the skill to `~/.config/opencode/skills/recoll` and prints the `opencode.json` MCP snippet.
+   - **OpenCode:** links the skill to `~/.config/opencode/skills/recoll`, installs `/recoll` to `~/.config/opencode/commands/recoll.md`, and registers the MCP server in `~/.config/opencode/opencode.json`.
 3. Creates `.venv` (with `--system-site-packages`) and installs `textual` and `Pillow`.
 4. Installs the `~/.local/bin/recoll-tui` launcher and `~/.local/share/applications/recoll-tui.desktop` entry.
 
