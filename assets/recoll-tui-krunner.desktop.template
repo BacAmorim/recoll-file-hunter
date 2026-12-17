@@ -1,0 +1,17 @@
+[Desktop Entry]
+Name=Recoll TUI Search
+Comment=Launch Recoll TUI with a search query (type "__KRUNNER_TRIGGER__ <query>")
+Icon=__REPO_DIR__/assets/recoll-tui-icon.png
+Type=Service
+X-KDE-ServiceTypes=Plasma/Runner
+X-KDE-PluginInfo-Name=recoll-tui-krunner
+X-KDE-PluginInfo-Version=1.0
+X-KDE-PluginInfo-EnabledByDefault=true
+X-Plasma-API=DBus
+X-Plasma-DBusRunner-Service=org.recoll.tui.krunner
+X-Plasma-DBusRunner-Path=/krunner
+X-Plasma-Request-Actions-Once=true
+X-Plasma-Runner-Min-Letter-Count=__KRUNNER_MIN_LEN__
+X-Plasma-Runner-Match-Regex=__KRUNNER_REGEX__
+X-Plasma-Runner-Syntaxes=__KRUNNER_TRIGGER__ :q:
+X-Plasma-Runner-Syntax-Descriptions=Search Recoll TUI for :q: (supports --ext and --prefer)

@@ -16,6 +16,7 @@ for p in (REPO_ROOT, PLUGIN_SCRIPTS_DIR):
 
 from tui import llm_client as llm  # noqa: E402
 from tui import recoll_tui as tui  # noqa: E402
+from tui import recoll_tui_krunner as krunner  # noqa: E402
 
 
 class _FakeHttpResp:
@@ -495,6 +496,171 @@ class TestRecollTuiApp(unittest.IsolatedAsyncioTestCase):
                     status_text = str(app.query_one("#status-bar", tui.Static).render())
                     self.assertIn(".lyx", status_text)
                     self.assertIn("Restrict", status_text)
+
+    async def test_tui_cli_ext_and_prefer_override_without_clobbering_config(self):
+        with tempfile.TemporaryDirectory() as tmpcfg:
+            cfg_file = os.path.join(tmpcfg, "config.json")
+            original_cfg = {
+                "model_id": "none",
+                "theme": "tokyo-night",
+                "restrict_exts": ["tex"],
+                "restrict_other": "odt",
+                "prefer_exts": ["pdf"],
+                "prefer_other": "md",
+                "skip_extra_langs": False,
+            }
+            with open(cfg_file, "w", encoding="utf-8") as fh:
+                json.dump(original_cfg, fh)
+
+            seen_plans: list[dict] = []
+
+            def fake_run_batch_search(plan, confdir=None):
+                seen_plans.append(dict(plan))
+                return {"results": [], "query_count": len(plan.get("queries", [])), "total_candidates": 0}
+
+            with (
+                mock.patch.object(tui, "CONFIG_PATH", cfg_file),
+                mock.patch(
+                    "tui.llm_client.discover_local_models",
+                    return_value=[dict(llm.RECOLL_ONLY_ENTRY)],
+                ),
+                mock.patch(
+                    "tui.recoll_tui.rs.run_batch_search",
+                    side_effect=fake_run_batch_search,
+                ),
+            ):
+                app = tui.RecollTuiApp(
+                    initial_query="houston states",
+                    no_llm=True,
+                    restrict_exts=["pdf", "lyx", "docx"],
+                    prefer_exts=["lyx", "org"],
+                )
+                async with app.run_test(size=(120, 40)) as pilot:
+                    for _ in range(30):
+                        await pilot.pause(0.05)
+                        if seen_plans:
+                            break
+                    self.assertEqual(app._selected_restrict_exts(), ["pdf", "lyx", "docx"])
+                    self.assertEqual(app._selected_prefer_exts(), ["lyx", "org"])
+                    self.assertTrue(app.query_one("#chk-restrict-pdf", tui.Checkbox).value)
+                    self.assertTrue(app.query_one("#chk-restrict-lyx", tui.Checkbox).value)
+                    self.assertFalse(app.query_one("#chk-restrict-tex", tui.Checkbox).value)
+                    self.assertEqual(
+                        app.query_one("#restrict-other-input", tui.Input).value, "docx"
+                    )
+                    self.assertTrue(app.query_one("#chk-prefer-lyx", tui.Checkbox).value)
+                    self.assertFalse(app.query_one("#chk-prefer-pdf", tui.Checkbox).value)
+                    self.assertEqual(
+                        app.query_one("#prefer-other-input", tui.Input).value, "org"
+                    )
+                    self.assertTrue(seen_plans)
+                    self.assertEqual(seen_plans[0].get("filters", {}).get("ext"), ["pdf", "lyx", "docx"])
+                    # Effective prefer under Strict Restrict drops "org" (not in restrict) and keeps "lyx"
+                    self.assertEqual(seen_plans[0].get("preferred_ext"), ["lyx"])
+
+                    # Saved config must remain untouched after CLI-driven launch
+                    with open(cfg_file, "r", encoding="utf-8") as fh:
+                        saved = json.load(fh)
+                    self.assertEqual(saved["restrict_exts"], ["tex"])
+                    self.assertEqual(saved["restrict_other"], "odt")
+                    self.assertEqual(saved["prefer_exts"], ["pdf"])
+                    self.assertEqual(saved["prefer_other"], "md")
+
+                    # Manually editing a restrict checkbox persists restrict, not CLI prefer
+                    app.query_one("#chk-restrict-tex", tui.Checkbox).value = True
+                    await pilot.pause(0.05)
+                    with open(cfg_file, "r", encoding="utf-8") as fh:
+                        saved_after = json.load(fh)
+                    self.assertEqual(saved_after["restrict_exts"], ["pdf", "lyx", "tex"])
+                    self.assertEqual(saved_after["restrict_other"], "docx")
+                    self.assertEqual(saved_after["prefer_exts"], ["pdf"])
+                    self.assertEqual(saved_after["prefer_other"], "md")
+
+
+class TestCliAndKRunner(unittest.TestCase):
+    def test_recoll_tui_parse_args_ext_and_prefer(self):
+        args = tui.parse_args(
+            ["houston", "states", "--ext", "pdf", "lyx", "--prefer", "lyx"]
+        )
+        self.assertEqual(args.query, ["houston", "states"])
+        self.assertEqual(llm.parse_ext_list(args.ext), ["pdf", "lyx"])
+        self.assertEqual(llm.parse_ext_list(args.prefer), ["lyx"])
+
+        args2 = tui.parse_args(
+            ["--ext", "pdf,md", "--restrict", ".tex", "--prefer", "lyx,pdf", "--", "houston states"]
+        )
+        self.assertEqual(args2.query, ["houston states"])
+        self.assertEqual(llm.parse_ext_list(args2.ext), ["pdf", "md", "tex"])
+        self.assertEqual(llm.parse_ext_list(args2.prefer), ["lyx", "pdf"])
+
+        args_default = tui.parse_args(["houston"])
+        self.assertIsNone(args_default.ext)
+        self.assertIsNone(args_default.prefer)
+
+    def test_krunner_parse_and_roundtrip(self):
+        parsed = krunner.parse_krunner_query(
+            "rh houston states --ext pdf lyx --prefer lyx"
+        )
+        self.assertIsNotNone(parsed)
+        assert parsed is not None
+        self.assertEqual(parsed.query, "houston states")
+        self.assertEqual(parsed.restrict_exts, ("pdf", "lyx"))
+        self.assertEqual(parsed.prefer_exts, ("lyx",))
+
+        argv = krunner.build_recoll_tui_args(parsed)
+        self.assertEqual(
+            argv,
+            ["--ext", "pdf", "lyx", "--prefer", "lyx", "--", "houston states"],
+        )
+        # Round-trip through recoll-tui's own argparse
+        cli_args = tui.parse_args(argv)
+        self.assertEqual(" ".join(cli_args.query), "houston states")
+        self.assertEqual(llm.parse_ext_list(cli_args.ext), ["pdf", "lyx"])
+        self.assertEqual(llm.parse_ext_list(cli_args.prefer), ["lyx"])
+
+        title, subtext = krunner.format_match_display(parsed)
+        self.assertEqual(title, 'Search Recoll TUI for "houston states"')
+        self.assertEqual(subtext, "Only: .pdf, .lyx | Prefer: .lyx")
+
+    def test_krunner_triggers_and_edge_cases(self):
+        # Bare rh opens TUI
+        bare = krunner.parse_krunner_query("rh")
+        self.assertIsNotNone(bare)
+        assert bare is not None
+        self.assertEqual(bare.query, "")
+        self.assertEqual(krunner.build_recoll_tui_args(bare), [])
+
+        # Non-matching words are ignored
+        self.assertIsNone(krunner.parse_krunner_query("rclone"))
+        self.assertIsNone(krunner.parse_krunner_query("rhino"))
+
+        # Single-char trigger requires whitespace
+        self.assertIsNone(krunner.parse_krunner_query("r", trigger="r"))
+        self.assertIsNone(krunner.parse_krunner_query("reboot", trigger="r"))
+        single = krunner.parse_krunner_query("r houston states --no-llm", trigger="r")
+        self.assertIsNotNone(single)
+        assert single is not None
+        self.assertEqual(single.query, "houston states")
+        self.assertTrue(single.no_llm)
+        self.assertEqual(krunner.build_trigger_regex("r"), r"^[rR]\s+.*$")
+        self.assertEqual(krunner.build_trigger_regex("rh"), r"^[rR][hH](?:\s+.*)?$")
+
+        # Live mid-typing edge cases: unclosed quote and trailing flag without values
+        unclosed = krunner.parse_krunner_query('rh "houston states')
+        self.assertIsNotNone(unclosed)
+        dangling = krunner.parse_krunner_query("rh houston --ext")
+        self.assertIsNotNone(dangling)
+        assert dangling is not None
+        self.assertEqual(dangling.query, "houston")
+        self.assertEqual(dangling.restrict_exts, ())
+
+        # Terminal command resolution
+        self.assertEqual(krunner.resolve_terminal_command("konsole"), ["konsole", "-e"])
+        self.assertEqual(krunner.resolve_terminal_command("ghostty"), ["ghostty", "-e"])
+        self.assertEqual(krunner.resolve_terminal_command("kitty"), ["kitty", "--"])
+        self.assertEqual(
+            krunner.resolve_terminal_command("wezterm"), ["wezterm", "start", "--"]
+        )
 
 
 if __name__ == "__main__":

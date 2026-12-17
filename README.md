@@ -43,10 +43,12 @@ cd recoll-file-hunter
    - **OpenCode:** links the skill to `~/.config/opencode/skills/recoll`, installs `/recoll` to `~/.config/opencode/commands/recoll.md`, and registers the MCP server in `~/.config/opencode/opencode.json`.
 3. Creates `.venv` (with `--system-site-packages`) and installs `textual` and `Pillow`.
 4. Installs the `~/.local/bin/recoll-tui` launcher and `~/.local/share/applications/recoll-tui.desktop` entry.
+5. On KDE Plasma, auto-installs the KRunner D-Bus plugin (`recoll-tui-krunner`) so you can launch searches directly from KRunner with `rh <query>`.
 
 Useful flags:
 - `--harnesses antigravity,claude,codex,opencode` (or `all` / `none`) to choose harnesses non-interactively
 - `-y` / `--yes` to accept all auto-detected harnesses without prompting
+- `--krunner`, `--no-krunner`, `--krunner-trigger <word>` (default: `rh`)
 - `--no-plugin`, `--no-tui`, `--no-desktop`, `--python /usr/bin/python3`, or `--uninstall`
 
 ## Using in Antigravity
@@ -91,11 +93,18 @@ Launch the colored interactive Textual TUI (installed at `~/.local/bin/recoll-tu
 ```bash
 recoll-tui
 recoll-tui "your search query"
+recoll-tui houston states --ext pdf lyx --prefer lyx
 recoll-tui --model qwen3.5:9b
 recoll-tui --backend http://localhost:8080/v1
 recoll-tui --languages english,french
 recoll-tui --no-llm
 ```
+
+- **CLI extension filters (`--ext` / `--prefer`):** Pass `--ext pdf lyx` (or `--ext pdf,lyx`, alias `--restrict`) to hard-filter results and `--prefer lyx` to boost preferred extensions for that session without overwriting your saved defaults in `~/.config/recoll-tui/config.json`.
+- **KDE KRunner integration (`recoll-tui-krunner`):** On KDE Plasma, `install.sh` automatically installs a KRunner D-Bus plugin (requires `python3-dbus` and `python3-gi`) triggered by **`rh`** (customizable via `--krunner-trigger`):
+  - `rh houston states` — open `recoll-tui` and run the search immediately
+  - `rh houston states --ext pdf lyx --prefer lyx` — restrict to `.pdf`/`.lyx` and boost `.lyx`
+  - `rh` — open `recoll-tui` with an empty search box
 
 - **Configurable languages:** By default, `recoll-tui` auto-detects `indexstemminglanguages` from `~/.recoll/recoll.conf`. You can override them with `--languages english,spanish` or by setting `"languages": ["english", "spanish"]` in `~/.config/recoll-tui/config.json`. When multiple languages are configured, a checkbox in the header lets you toggle automatic extra-language query expansion on/off.
 - **Local model discovery:** Automatically detects running **Ollama** (`localhost:11434`) and **`llama-server`** (`localhost:8080/v1`) models in the model selector, plus an instant **Recoll-only (No LLM)** mode.
@@ -145,8 +154,8 @@ EOF
 - `plugin/scripts/recoll_mcp_server.py` — Pure-stdlib JSON-RPC 2.0 Stdio MCP server exposing `recoll_batch_search`, `recoll_excerpt`, `recoll_open`, and `recoll_info`.
 - `plugin/scripts/recoll_search.py` — Core Recoll query/RRF/LyX-title/excerpt/open engine (also usable directly as a terminal CLI).
 - `plugin/skills/recoll/SKILL.md` — `/recoll` skill instructions (installed globally via `~/.gemini/config/plugins/recoll_search`).
-- `tui/recoll_tui.py` & `tui/llm_client.py` — Offline colored Textual TUI (`recoll-tui`) with embedded mascot art and local Ollama/`llama-server` discovery.
-- `assets/recoll-tui-icon.png`, `assets/recoll-tui-pixel-36x36.png`, `assets/recoll-tui-pixel-18x18.png`, `assets/recoll-tui-logo.jpg`, & `assets/recoll-tui.desktop.template` — Mascot assets and Linux desktop launcher template.
+- `tui/recoll_tui.py`, `tui/llm_client.py`, & `tui/recoll_tui_krunner.py` — Offline colored Textual TUI (`recoll-tui`), local Ollama/`llama-server` discovery, and KDE KRunner D-Bus plugin (`recoll-tui-krunner`).
+- `assets/recoll-tui-icon.png`, `assets/recoll-tui-pixel-36x36.png`, `assets/recoll-tui-pixel-18x18.png`, `assets/recoll-tui-logo.jpg`, `assets/recoll-tui.desktop.template`, `assets/recoll-tui-krunner.desktop.template`, & `assets/org.recoll.tui.krunner.service.template` — Mascot assets and Linux desktop / KDE KRunner launcher templates.
 - `tests/test_recoll_search.py` & `tests/test_tui.py` — Unit and headless integration tests for the search engine, MCP server, and TUI.
 
 ## Running Tests

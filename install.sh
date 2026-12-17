@@ -22,10 +22,18 @@ BIN_DIR="${HOME}/.local/bin"
 BIN_DEST="${BIN_DIR}/recoll-tui"
 DESKTOP_DIR="${HOME}/.local/share/applications"
 DESKTOP_DEST="${DESKTOP_DIR}/recoll-tui.desktop"
+KRUNNER_BIN_DEST="${BIN_DIR}/recoll-tui-krunner"
+KRUNNER_LEGACY_BIN_DEST="${BIN_DIR}/recoll-krunner"
+KRUNNER_DBUS_DIR="${HOME}/.local/share/dbus-1/services"
+KRUNNER_DBUS_DEST="${KRUNNER_DBUS_DIR}/org.recoll.tui.krunner.service"
+KRUNNER_PLUGIN_DIR="${HOME}/.local/share/krunner/dbusplugins"
+KRUNNER_PLUGIN_DEST="${KRUNNER_PLUGIN_DIR}/recoll-tui-krunner.desktop"
 
 INSTALL_PLUGIN=1
 INSTALL_TUI=1
 INSTALL_DESKTOP=1
+INSTALL_KRUNNER="auto"
+KRUNNER_TRIGGER="rh"
 UNINSTALL=0
 AUTO_YES=0
 PYTHON_OVERRIDE=""
@@ -47,6 +55,9 @@ Options:
   --no-plugin         Skip installing MCP plugin / agent skills for all harnesses
   --no-tui            Skip creating .venv and installing the recoll-tui launcher
   --no-desktop        Skip installing the Linux .desktop application entry
+  --krunner           Force-install the KDE KRunner D-Bus plugin (default: auto-detect KDE)
+  --no-krunner        Skip installing the KDE KRunner D-Bus plugin
+  --krunner-trigger W KRunner trigger keyword (default: rh)
   --uninstall         Remove installed symlinks/launchers (leaves ~/.recoll and config intact)
   -h, --help          Show this help message
 EOF
@@ -85,6 +96,22 @@ while [[ $# -gt 0 ]]; do
     --no-desktop)
       INSTALL_DESKTOP=0
       shift
+      ;;
+    --krunner)
+      INSTALL_KRUNNER="1"
+      shift
+      ;;
+    --no-krunner)
+      INSTALL_KRUNNER="0"
+      shift
+      ;;
+    --krunner-trigger)
+      KRUNNER_TRIGGER="${2:-}"
+      if [[ -z "${KRUNNER_TRIGGER}" || "${KRUNNER_TRIGGER}" =~ [[:space:]] ]]; then
+        echo "Error: --krunner-trigger requires a non-empty keyword without spaces." >&2
+        exit 1
+      fi
+      shift 2
       ;;
     --uninstall)
       UNINSTALL=1
@@ -155,6 +182,25 @@ PYEOF
     rm -f "${DESKTOP_DEST}"
     echo "  Removed desktop entry: ${DESKTOP_DEST}"
   fi
+  KRUNNER_REMOVED=0
+  for kf in "${KRUNNER_BIN_DEST}" "${KRUNNER_LEGACY_BIN_DEST}" "${KRUNNER_DBUS_DEST}" "${KRUNNER_PLUGIN_DEST}"; do
+    if [[ -f "${kf}" ]]; then
+      rm -f "${kf}"
+      echo "  Removed KRunner file: ${kf}"
+      KRUNNER_REMOVED=1
+    fi
+  done
+  if [[ "${KRUNNER_REMOVED}" -eq 1 ]]; then
+    pkill -f "${KRUNNER_BIN_DEST}" >/dev/null 2>&1 || true
+    pkill -f "${KRUNNER_LEGACY_BIN_DEST}" >/dev/null 2>&1 || true
+    pkill -f "${REPO_DIR}/tui/recoll_tui_krunner.py" >/dev/null 2>&1 || true
+    if command -v busctl >/dev/null 2>&1; then
+      busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+    fi
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet plasma-krunner.service 2>/dev/null; then
+      systemctl --user restart plasma-krunner.service >/dev/null 2>&1 || true
+    fi
+  fi
   echo "Done. Your ~/.recoll index and ~/.config/recoll-tui/config.json were not touched."
   exit 0
 fi
@@ -184,19 +230,57 @@ find_recoll_python() {
   return 1
 }
 
+find_krunner_python() {
+  local candidates=()
+  [[ -x /usr/bin/python3 ]] && candidates+=("/usr/bin/python3")
+  if [[ -n "${RECOLL_PYTHON:-}" && "${RECOLL_PYTHON}" != "/usr/bin/python3" ]]; then
+    candidates+=("${RECOLL_PYTHON}")
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    local path_py
+    path_py="$(command -v python3)"
+    if [[ "${path_py}" != "/usr/bin/python3" && "${path_py}" != "${RECOLL_PYTHON:-}" ]]; then
+      candidates+=("${path_py}")
+    fi
+  fi
+
+  local py
+  for py in "${candidates[@]}"; do
+    if [[ -x "${py}" ]] && "${py}" -c "import dbus, dbus.mainloop.glib, dbus.service; from gi.repository import GLib" >/dev/null 2>&1; then
+      echo "${py}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 render_template() {
   local template_file="$1"
   local out_file="$2"
   local py_exec="$3"
-  "${py_exec}" - "$template_file" "$out_file" "$py_exec" "$REPO_DIR" "$HOME" <<'PYEOF'
+  "${py_exec}" - "$template_file" "$out_file" "$py_exec" "$REPO_DIR" "$HOME" "$KRUNNER_TRIGGER" <<'PYEOF'
+import re
 import sys
-tpl_path, out_path, py_exec, repo_dir, home_dir = sys.argv[1:6]
+
+tpl_path, out_path, py_exec, repo_dir, home_dir, trigger = sys.argv[1:7]
+chars = [f"[{c.lower()}{c.upper()}]" if c.isalpha() else re.escape(c) for c in trigger]
+prefix = "".join(chars)
+if len(trigger) == 1:
+    krunner_regex = rf"^{prefix}\s+.*$"
+    krunner_min_len = "2"
+else:
+    krunner_regex = rf"^{prefix}(?:\s+.*)?$"
+    krunner_min_len = str(len(trigger))
+
 with open(tpl_path, "r", encoding="utf-8") as fh:
     content = fh.read()
 content = (
     content.replace("__PYTHON__", py_exec)
     .replace("__REPO_DIR__", repo_dir)
     .replace("__HOME__", home_dir)
+    .replace("__KRUNNER_TRIGGER__", trigger)
+    .replace("__KRUNNER_REGEX__", krunner_regex)
+    .replace("__KRUNNER_MIN_LEN__", krunner_min_len)
 )
 with open(out_path, "w", encoding="utf-8") as fh:
     fh.write(content)
@@ -496,6 +580,64 @@ EOF
   fi
 fi
 
+INSTALLED_KRUNNER=0
+SHOULD_INSTALL_KRUNNER=0
+if [[ "${INSTALL_KRUNNER}" == "1" ]]; then
+  SHOULD_INSTALL_KRUNNER=1
+elif [[ "${INSTALL_KRUNNER}" == "auto" && "${INSTALL_TUI}" -eq 1 ]]; then
+  if command -v krunner >/dev/null 2>&1 || [[ "${XDG_CURRENT_DESKTOP:-}" == *KDE* ]]; then
+    SHOULD_INSTALL_KRUNNER=1
+  fi
+fi
+
+if [[ "${SHOULD_INSTALL_KRUNNER}" -eq 1 ]]; then
+  if KRUNNER_PYTHON="$(find_krunner_python)"; then
+    mkdir -p "${BIN_DIR}" "${KRUNNER_DBUS_DIR}" "${KRUNNER_PLUGIN_DIR}"
+    cat > "${KRUNNER_BIN_DEST}" <<EOF
+#!/usr/bin/env bash
+exec "${KRUNNER_PYTHON}" "${REPO_DIR}/tui/recoll_tui_krunner.py" \\
+  --trigger "${KRUNNER_TRIGGER}" \\
+  --recoll-tui "${BIN_DEST}" \\
+  --icon "${REPO_DIR}/assets/recoll-tui-icon.png" \\
+  "\$@"
+EOF
+    chmod +x "${KRUNNER_BIN_DEST}"
+    echo "  Installed KRunner launcher: ${KRUNNER_BIN_DEST}"
+
+    if [[ -f "${KRUNNER_LEGACY_BIN_DEST}" ]]; then
+      rm -f "${KRUNNER_LEGACY_BIN_DEST}"
+      echo "  Migrated legacy launcher: removed ${KRUNNER_LEGACY_BIN_DEST}"
+    fi
+
+    render_template \
+      "${REPO_DIR}/assets/org.recoll.tui.krunner.service.template" \
+      "${KRUNNER_DBUS_DEST}" \
+      "${RECOLL_PYTHON}"
+    echo "  Installed KRunner D-Bus service: ${KRUNNER_DBUS_DEST}"
+
+    render_template \
+      "${REPO_DIR}/assets/recoll-tui-krunner.desktop.template" \
+      "${KRUNNER_PLUGIN_DEST}" \
+      "${RECOLL_PYTHON}"
+    echo "  Installed KRunner plugin: ${KRUNNER_PLUGIN_DEST} (trigger: '${KRUNNER_TRIGGER}')"
+
+    # Stop any previous runner instance so D-Bus activates the newly installed one cleanly
+    pkill -f "${KRUNNER_LEGACY_BIN_DEST}" >/dev/null 2>&1 || true
+    pkill -f "${KRUNNER_BIN_DEST}" >/dev/null 2>&1 || true
+    pkill -f "recoll_tui_krunner.py" >/dev/null 2>&1 || true
+    if command -v busctl >/dev/null 2>&1; then
+      busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 || true
+    fi
+    if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet plasma-krunner.service 2>/dev/null; then
+      systemctl --user restart plasma-krunner.service >/dev/null 2>&1 || true
+    fi
+    INSTALLED_KRUNNER=1
+  else
+    echo "  Note: Skipping KDE KRunner plugin (Python 3 with 'dbus' and 'gi' not found)."
+    echo "        Install python3-dbus and python3-gi, then re-run ./install.sh."
+  fi
+fi
+
 echo ""
 echo "Installation complete!"
 if [[ "${#INSTALLED_HARNESSES[@]}" -gt 0 ]]; then
@@ -503,4 +645,7 @@ if [[ "${#INSTALLED_HARNESSES[@]}" -gt 0 ]]; then
 fi
 if [[ "${INSTALL_TUI}" -eq 1 ]]; then
   echo "  - Offline TUI:         run 'recoll-tui'"
+fi
+if [[ "${INSTALLED_KRUNNER}" -eq 1 ]]; then
+  echo "  - KDE KRunner plugin:  type '${KRUNNER_TRIGGER} <query>' in KRunner"
 fi

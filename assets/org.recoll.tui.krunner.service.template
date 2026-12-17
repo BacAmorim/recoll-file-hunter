@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.recoll.tui.krunner
+Exec=__HOME__/.local/bin/recoll-tui-krunner

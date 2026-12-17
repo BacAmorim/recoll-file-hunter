@@ -658,6 +658,8 @@ class RecollTuiApp(App[None]):
         initial_theme: str = "",
         confdir: str | None = None,
         languages: list[str] | None = None,
+        restrict_exts: list[str] | None = None,
+        prefer_exts: list[str] | None = None,
     ) -> None:
         super().__init__()
         self._config = load_tui_config()
@@ -666,6 +668,15 @@ class RecollTuiApp(App[None]):
         self.backend_url = backend_url
         self.no_llm = no_llm
         self.confdir = confdir
+        self._cli_restrict_exts: list[str] | None = (
+            llm.parse_ext_list(restrict_exts) if restrict_exts is not None else None
+        )
+        self._cli_prefer_exts: list[str] | None = (
+            llm.parse_ext_list(prefer_exts) if prefer_exts is not None else None
+        )
+        self._restrict_overridden_by_cli: bool = self._cli_restrict_exts is not None
+        self._prefer_overridden_by_cli: bool = self._cli_prefer_exts is not None
+        self._initializing: bool = True
 
         try:
             recoll_conf = rs.parse_recoll_conf(rs.resolve_confdir(self.confdir))
@@ -704,8 +715,23 @@ class RecollTuiApp(App[None]):
             else MASCOT_PIXEL_PATH
         )
         header_art = render_mascot_art(width=18, image_path=header_path)
-        saved_restrict = set(self._config.get("restrict_exts") or [])
-        saved_prefer = set(self._config.get("prefer_exts") or [])
+        if self._cli_restrict_exts is not None:
+            saved_restrict = {e for e in self._cli_restrict_exts if e in EXT_PRESETS}
+            initial_restrict_other = ", ".join(
+                e for e in self._cli_restrict_exts if e not in EXT_PRESETS
+            )
+        else:
+            saved_restrict = set(self._config.get("restrict_exts") or [])
+            initial_restrict_other = self._config.get("restrict_other", "")
+
+        if self._cli_prefer_exts is not None:
+            saved_prefer = {e for e in self._cli_prefer_exts if e in EXT_PRESETS}
+            initial_prefer_other = ", ".join(
+                e for e in self._cli_prefer_exts if e not in EXT_PRESETS
+            )
+        else:
+            saved_prefer = set(self._config.get("prefer_exts") or [])
+            initial_prefer_other = self._config.get("prefer_other", "")
 
         with Horizontal(id="top-controls"):
             if header_art is not None:
@@ -770,7 +796,7 @@ class RecollTuiApp(App[None]):
                         )
                     yield Static("Other:", classes="other-label")
                     yield Input(
-                        value=self._config.get("restrict_other", ""),
+                        value=initial_restrict_other,
                         placeholder="e.g. md, odt, docx",
                         id="restrict-other-input",
                         classes="other-ext-input",
@@ -788,7 +814,7 @@ class RecollTuiApp(App[None]):
                         )
                     yield Static("Other:", classes="other-label")
                     yield Input(
-                        value=self._config.get("prefer_other", ""),
+                        value=initial_prefer_other,
                         placeholder="e.g. md, odt, docx",
                         id="prefer-other-input",
                         classes="other-ext-input",
@@ -834,8 +860,12 @@ class RecollTuiApp(App[None]):
         self._refresh_models_sync(initial=True)
         self._warn_if_ext_conflict()
         self.query_one("#query-input", Input).focus()
+        self.call_after_refresh(self._finish_init)
         if self.initial_query:
             self.run_search_worker()
+
+    def _finish_init(self) -> None:
+        self._initializing = False
 
     def _pick_initial_model_id(self) -> str:
         if self.no_llm:
@@ -886,28 +916,33 @@ class RecollTuiApp(App[None]):
         self.query_one("#status-bar", Static).update(markup)
 
     def _persist_prefs(self) -> None:
+        if self._initializing:
+            return
         model_id = str(self.query_one("#model-select", Select).value)
-        restrict_presets = [
-            ext
-            for ext in EXT_PRESETS
-            if self.query_one(f"#chk-restrict-{ext}", Checkbox).value
-        ]
-        prefer_presets = [
-            ext
-            for ext in EXT_PRESETS
-            if self.query_one(f"#chk-prefer-{ext}", Checkbox).value
-        ]
-        self._config.update(
-            {
-                "model_id": model_id,
-                "theme": self.theme,
-                "restrict_exts": restrict_presets,
-                "restrict_other": self.query_one("#restrict-other-input", Input).value.strip(),
-                "prefer_exts": prefer_presets,
-                "prefer_other": self.query_one("#prefer-other-input", Input).value.strip(),
-                "skip_extra_langs": self.query_one("#chk-skip-extra-langs", Checkbox).value,
-            }
-        )
+        updates: dict[str, Any] = {
+            "model_id": model_id,
+            "theme": self.theme,
+            "skip_extra_langs": self.query_one("#chk-skip-extra-langs", Checkbox).value,
+        }
+        if not self._restrict_overridden_by_cli:
+            updates["restrict_exts"] = [
+                ext
+                for ext in EXT_PRESETS
+                if self.query_one(f"#chk-restrict-{ext}", Checkbox).value
+            ]
+            updates["restrict_other"] = self.query_one(
+                "#restrict-other-input", Input
+            ).value.strip()
+        if not self._prefer_overridden_by_cli:
+            updates["prefer_exts"] = [
+                ext
+                for ext in EXT_PRESETS
+                if self.query_one(f"#chk-prefer-{ext}", Checkbox).value
+            ]
+            updates["prefer_other"] = self.query_one(
+                "#prefer-other-input", Input
+            ).value.strip()
+        self._config.update(updates)
         self._config.pop("ext_lyx", None)
         self._config.pop("ext_pdf", None)
         self._config.pop("en_only", None)
@@ -955,15 +990,31 @@ class RecollTuiApp(App[None]):
             self.run_search_worker()
 
     def on_input_changed(self, event: Input.Changed) -> None:
-        if event.input.id in ("restrict-other-input", "prefer-other-input"):
+        if self._initializing:
+            return
+        if event.input.id == "restrict-other-input":
+            self._restrict_overridden_by_cli = False
+            self._persist_prefs()
+            self._warn_if_ext_conflict()
+        elif event.input.id == "prefer-other-input":
+            self._prefer_overridden_by_cli = False
             self._persist_prefs()
             self._warn_if_ext_conflict()
 
     def on_select_changed(self, event: Select.Changed) -> None:
+        if self._initializing:
+            return
         if event.select.id == "model-select":
             self._persist_prefs()
 
     def on_checkbox_changed(self, event: Checkbox.Changed) -> None:
+        if self._initializing:
+            return
+        cid = event.checkbox.id or ""
+        if cid.startswith("chk-restrict-"):
+            self._restrict_overridden_by_cli = False
+        elif cid.startswith("chk-prefer-"):
+            self._prefer_overridden_by_cli = False
         self._persist_prefs()
         self._warn_if_ext_conflict()
 
@@ -1303,6 +1354,23 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--theme", default="", help="Initial Textual color theme")
     parser.add_argument("--confdir", default=None, help="Recoll configuration directory")
     parser.add_argument(
+        "--ext",
+        "--restrict",
+        dest="ext",
+        nargs="+",
+        action="extend",
+        default=None,
+        help="Restrict results to file extension(s), e.g. --ext pdf lyx or --ext pdf,lyx",
+    )
+    parser.add_argument(
+        "--prefer",
+        dest="prefer",
+        nargs="+",
+        action="extend",
+        default=None,
+        help="Prefer/boost file extension(s), e.g. --prefer lyx or --prefer lyx,pdf",
+    )
+    parser.add_argument(
         "--languages",
         default="",
         help="Comma-separated Recoll stemming languages (overrides recoll.conf, e.g. english,french)",
@@ -1320,6 +1388,8 @@ def main(argv: list[str] | None = None) -> int:
         initial_theme=args.theme,
         confdir=args.confdir,
         languages=llm.parse_lang_list(args.languages) if args.languages else None,
+        restrict_exts=llm.parse_ext_list(args.ext) if args.ext is not None else None,
+        prefer_exts=llm.parse_ext_list(args.prefer) if args.prefer is not None else None,
     )
     app.run()
     return 0
